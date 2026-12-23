@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>CloudVault | Cloud Storage</title>
+
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #f1f5f9;
+            color: #1e293b;
+        }
+
+        header {
+            background: linear-gradient(135deg, #172554, #2563eb);
+            color: white;
+            padding: 25px 8%;
+        }
+
+        header h1 { font-size: 30px; margin-bottom: 8px; }
+        header p { color: #dbeafe; }
+
+        main {
+            max-width: 1100px;
+            margin: 40px auto;
+            padding: 0 20px;
+        }
+
+        .card, .stat-card {
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            margin-bottom: 25px;
+            box-shadow: 0 4px 15px rgba(0,0,0,.05);
+        }
+
+        .card h2 { margin-bottom: 20px; font-size: 21px; }
+
+        .upload-area {
+            border: 2px dashed #93c5fd;
+            padding: 30px;
+            border-radius: 10px;
+            text-align: center;
+            background: #f8fbff;
+        }
+
+        input[type="file"] { margin: 15px 0; max-width: 100%; }
+
+        button, .download {
+            background: #2563eb;
+            color: white;
+            border: none;
+            padding: 11px 17px;
+            border-radius: 6px;
+            cursor: pointer;
+            text-decoration: none;
+            font-size: 14px;
+            display: inline-block;
+        }
+
+        button:hover, .download:hover { background: #1d4ed8; }
+        button:disabled { opacity: .6; cursor: not-allowed; }
+
+        .verify { background: #059669; }
+        .verify:hover { background: #047857; }
+        .share { background: #7c3aed; }
+        .share:hover { background: #6d28d9; }
+        .delete { background: #dc2626; }
+        .delete:hover { background: #b91c1c; }
+
+        .message {
+            padding: 13px;
+            margin-bottom: 15px;
+            border-radius: 7px;
+            background: #dbeafe;
+            color: #1e40af;
+        }
+
+        .message.success { background: #dcfce7; color: #166534; }
+        .message.error { background: #fee2e2; color: #991b1b; }
+        .message.warning { background: #fef3c7; color: #92400e; }
+
+        .analytics {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 20px;
+            margin-bottom: 25px;
+        }
+
+        .stat-card { margin-bottom: 0; }
+        .stat-card h3 { color: #64748b; font-size: 15px; }
+
+        .stat-card p {
+            font-size: 28px;
+            font-weight: bold;
+            color: #2563eb;
+            margin: 15px 0;
+        }
+
+        .stat-card span { color: #64748b; font-size: 12px; }
+
+        .storage-progress {
+            background: #e2e8f0;
+            height: 13px;
+            border-radius: 20px;
+            overflow: hidden;
+            margin-top: 15px;
+        }
+
+        .storage-progress-fill {
+            height: 100%;
+            background: #2563eb;
+            border-radius: 20px;
+        }
+
+        .storage-details {
+            display: flex;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-top: 10px;
+            font-size: 13px;
+            color: #64748b;
+        }
+
+        .table-wrapper { overflow-x: auto; }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 760px;
+        }
+
+        th, td {
+            padding: 16px 12px;
+            border-bottom: 1px solid #e2e8f0;
+            text-align: left;
+        }
+
+        th { background: #f8fafc; color: #475569; }
+        .file-name { font-weight: bold; overflow-wrap: anywhere; }
+
+        .actions {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .actions form { margin: 0; }
+
+        .status {
+            font-size: 12px;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+
+        .status.verified { color: #15803d; }
+        .status.pending { color: #b45309; }
+
+        .empty-state {
+            text-align: center;
+            padding: 30px;
+            color: #64748b;
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 1000;
+            background: rgba(15,23,42,.65);
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .modal.show { display: flex; }
+
+        .modal-content {
+            background: white;
+            width: 100%;
+            max-width: 480px;
+            padding: 28px;
+            border-radius: 14px;
+            box-shadow: 0 15px 40px rgba(0,0,0,.2);
+        }
+
+        .modal-content h2 { margin-bottom: 12px; }
+
+        .modal-content p {
+            color: #64748b;
+            line-height: 1.5;
+            margin-bottom: 15px;
+        }
+
+        .share-url {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #cbd5e1;
+            border-radius: 7px;
+            margin-bottom: 12px;
+            font-size: 13px;
+        }
+
+        .modal-actions {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-top: 15px;
+        }
+
+        .close-button { background: #64748b; }
+        .close-button:hover { background: #475569; }
+
+        #shareStatus { font-size: 13px; margin-top: 12px; }
+
+        footer {
+            text-align: center;
+            color: #64748b;
+            padding: 25px;
+            font-size: 13px;
+        }
+
+        @media (max-width: 650px) {
+            .analytics { grid-template-columns: 1fr; }
+        }
+
+        @media (max-width: 600px) {
+            header { padding: 22px; }
+            main { margin: 20px auto; padding: 0 12px; }
+            .card { padding: 18px; }
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <h1>☁ CloudVault</h1>
+    <p>Your personal AWS-powered cloud storage platform</p>
+
+    <div style="margin-top:15px;">
+        <span>Welcome, {{ username }}!</span>
+
+        <form action="{{ url_for('logout') }}"
+              method="POST"
+              style="display:inline-block;margin-left:15px;">
+
+            <input type="hidden" name="csrf_token"
+                   value="{{ csrf_token() }}">
+
+            <button type="submit" class="delete">Logout</button>
+        </form>
+    </div>
+</header>
+
+<main>
+
+    <section class="card">
+        <h2>Upload Your Files</h2>
+
+        <div class="upload-area">
+            <p>Select a file to securely upload to AWS S3.</p>
+
+            <form action="{{ url_for('upload') }}"
+                  method="POST"
+                  enctype="multipart/form-data">
+
+                <input type="hidden" name="csrf_token"
+                       value="{{ csrf_token() }}">
+
+                <input type="file" name="file"
+                       accept=".pdf,.png,.jpg,.jpeg,.txt,.docx,.xlsx,.csv"
+                       required>
+
+                <br>
+                <button type="submit">↑ Upload File</button>
+            </form>
+
+            <p style="font-size:12px;margin-top:12px;color:#64748b;">
+                Maximum upload size: 1 GB
+            </p>
+        </div>
+    </section>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+            <div class="message {{ category }}">{{ message }}</div>
+        {% endfor %}
+    {% endwith %}
+
+    <section class="analytics">
+
+        <div class="stat-card">
+            <h3>Total Files</h3>
+            <p>{{ total_files }}</p>
+            <span>Files stored in CloudVault</span>
+        </div>
+
+        <div class="stat-card">
+            <h3>Storage Used</h3>
+            <p>{{ "%.2f"|format(total_size_mb) }} MB</p>
+            <span>Total storage consumption</span>
+        </div>
+
+        <div class="stat-card">
+            <h3>Storage in GB</h3>
+            <p>{{ "%.4f"|format(total_size_gb) }} GB</p>
+            <span>AWS S3 storage usage</span>
+        </div>
+
+    </section>
+
+    <section class="card">
+        <h2>☁ Storage Quota</h2>
+
+        <p>{{ "%.2f"|format(used_percentage) }}% of your 1 GB storage used</p>
+
+        <div class="storage-progress">
+            <div class="storage-progress-fill"
+                 data-width="{{ used_percentage }}"></div>
+        </div>
+
+        <div class="storage-details">
+            <span>Used: {{ "%.2f"|format(total_size_mb) }} MB</span>
+            <span>Remaining: {{ "%.2f"|format(remaining_gb * 1024) }} MB</span>
+        </div>
+    </section>
+
+    <div style="display:flex;justify-content:space-between;
+                align-items:center;gap:12px;flex-wrap:wrap;
+                margin-bottom:20px;">
+
+        <h3>📁 Search Files</h3>
+
+        <input type="search" id="fileSearch"
+               placeholder="Search files..."
+               oninput="searchFiles()"
+               style="padding:10px;border:1px solid #cbd5e1;
+                      border-radius:6px;">
+    </div>
+
+    <section class="card">
+        <h2>📁 Stored Files</h2>
+
+        {% if files %}
+
+        <div class="table-wrapper">
+            <table>
+                <thead>
+                    <tr>
+                        <th>File Name</th>
+                        <th>File Size</th>
+                        <th>Integrity Status</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for file in files %}
+                    <tr>
+                        <td class="file-name">
+                            {{ file.icon }} {{ file.name }}
+                        </td>
+
+                        <td>
+                            {% if file.size >= 1048576 %}
+                                {{ "%.2f"|format(file.size / 1048576) }} MB
+                            {% else %}
+                                {{ "%.2f"|format(file.size / 1024) }} KB
+                            {% endif %}
+                        </td>
+
+                        <td>
+                            {% if file.integrity_status == "Verified" %}
+                                <span class="status verified">✓ VERIFIED</span>
+                            {% else %}
+                                <span class="status pending">◷ NOT VERIFIED</span>
+                            {% endif %}
+                        </td>
+
+                        <td>
+                            <div class="actions">
+
+                                <a class="download"
+                                   href="{{ url_for('download', filename=file.name) }}">
+                                    ↓ Download
+                                </a>
+
+                                <form method="POST"
+                                      action="{{ url_for('verify_file', filename=file.name) }}">
+
+                                    <input type="hidden" name="csrf_token"
+                                           value="{{ csrf_token() }}">
+
+                                    <button type="submit" class="verify">
+                                        ✓ Verify
+                                    </button>
+                                </form>
+
+                                <button type="button"
+                                        class="share"
+                                        onclick="generateShareLink(this)"
+                                        data-url="{{ url_for('share_file', filename=file.name) }}">
+                                    🔗 Share
+                                </button>
+
+                                <form method="POST"
+                                      action="{{ url_for('delete', filename=file.name) }}"
+                                      onsubmit="return confirm('Are you sure you want to delete this file?');">
+
+                                    <input type="hidden" name="csrf_token"
+                                           value="{{ csrf_token() }}">
+
+                                    <button type="submit" class="delete">
+                                        Delete
+                                    </button>
+                                </form>
+
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% else %}
+        <div class="empty-state">
+            <h3>No files found</h3>
+            <p>Your CloudVault storage is currently empty.</p>
+        </div>
+        {% endif %}
+    </section>
+
+</main>
+
+<!-- SHARE MODAL -->
+
+<div class="modal" id="shareModal" role="dialog"
+     aria-modal="true" aria-labelledby="shareTitle">
+
+    <div class="modal-content">
+
+        <h2 id="shareTitle">🔗 Share Your File</h2>
+
+        <p id="shareFilename">Your temporary download link will appear here.</p>
+
+        <input type="text" id="shareUrl"
+               class="share-url" readonly
+               placeholder="Generating secure link...">
+
+        <p><strong>Link expiry:</strong> 6 hours</p>
+
+        <div class="modal-actions">
+            <button type="button" class="share"
+                    id="copyButton"
+                    onclick="copyShareLink()" disabled>
+                Copy Link
+            </button>
+
+            <button type="button" class="close-button"
+                    onclick="closeShareModal()">
+                Close
+            </button>
+        </div>
+
+        <p id="shareStatus" aria-live="polite"></p>
+    </div>
+</div>
+
+<footer>
+    CloudVault | Powered by Python, Flask and AWS S3
+    <br><br>
+    AES-256 Encryption | SHA-256 Verification | Secure File Sharing
+</footer>
+
+<script>
+    const csrfToken = document
+        .querySelector('meta[name="csrf-token"]')
+        .getAttribute("content");
+
+    function searchFiles() {
+        const searchInput = document
+            .getElementById("fileSearch")
+            .value.toLowerCase();
+
+        document.querySelectorAll("table tbody tr").forEach(row => {
+            const filename = row.querySelector(".file-name")
+                .textContent.toLowerCase();
+
+            row.style.display = filename.includes(searchInput) ? "" : "none";
+        });
+    }
+
+    async function generateShareLink(button) {
+        const shareModal = document.getElementById("shareModal");
+        const shareUrl = document.getElementById("shareUrl");
+        const shareStatus = document.getElementById("shareStatus");
+        const shareFilename = document.getElementById("shareFilename");
+        const copyButton = document.getElementById("copyButton");
+
+        shareModal.classList.add("show");
+        shareUrl.value = "";
+        shareFilename.textContent = "Preparing your secure sharing link...";
+        shareStatus.textContent = "Generating secure sharing link...";
+        shareStatus.style.color = "#2563eb";
+        copyButton.disabled = true;
+        button.disabled = true;
+
+        try {
+            const response = await fetch(button.dataset.url, {
+                method: "POST",
+                headers: {
+                    "X-CSRFToken": csrfToken,
+                    "Accept": "application/json"
+                },
+                credentials: "same-origin"
+            });
+
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+                throw new Error(data.message || "Unable to generate link.");
+            }
+
+            shareUrl.value = data.url;
+            shareFilename.textContent = "Sharing file: " + data.filename;
+            shareStatus.textContent =
+                "✓ Secure link generated. Expires in 6 hours.";
+            shareStatus.style.color = "#15803d";
+            copyButton.disabled = false;
+
+        } catch (error) {
+            shareStatus.textContent = "Error: " + error.message;
+            shareStatus.style.color = "#dc2626";
+            shareFilename.textContent = "Sharing link could not be generated.";
+            console.error("CloudVault sharing error:", error);
+
+        } finally {
+            button.disabled = false;
+        }
+    }
+
+    async function copyShareLink() {
+        const shareUrl = document.getElementById("shareUrl");
+        const shareStatus = document.getElementById("shareStatus");
+
+        if (!shareUrl.value) return;
+
+        try {
+            if (navigator.clipboard && window.isSecureContext) {
+                await navigator.clipboard.writeText(shareUrl.value);
+            } else {
+                shareUrl.focus();
+                shareUrl.select();
+
+                const copied = document.execCommand("copy");
+
+                if (!copied) {
+                    throw new Error("Clipboard copy was unsuccessful.");
+                }
+            }
+
+            shareStatus.textContent = "✓ Link copied successfully!";
+            shareStatus.style.color = "#15803d";
+
+        } catch (error) {
+            shareUrl.focus();
+            shareUrl.select();
+            shareStatus.textContent =
+                "Copy failed. Select the link and copy it manually.";
+            shareStatus.style.color = "#dc2626";
+            console.error("Clipboard error:", error);
+        }
+    }
+
+    function closeShareModal() {
+        document.getElementById("shareModal").classList.remove("show");
+    }
+
+    document.getElementById("shareModal").addEventListener("click", function(event) {
+        if (event.target === this) {
+            closeShareModal();
+        }
+    });
+
+    document.addEventListener("keydown", function(event) {
+        if (event.key === "Escape") {
+            closeShareModal();
+        }
+    });
+
+    document.querySelectorAll(".storage-progress-fill").forEach(bar => {
+    const percentage = Number(bar.dataset.width) || 0;
+
+    bar.style.width =
+        `${Math.min(100, Math.max(0, percentage))}%`;
+});
+
+</script>
+
+</body>
+</html>

@@ -1,0 +1,5 @@
+Flask
+Flask-WTF
+Werkzeug
+boto3
+gunicorn
