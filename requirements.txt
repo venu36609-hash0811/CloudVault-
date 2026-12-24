@@ -3,3 +3,4 @@ Flask-WTF
 Werkzeug
 boto3
 gunicorn
+python-dotenv
