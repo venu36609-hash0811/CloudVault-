@@ -12,20 +12,22 @@ from botocore.config import Config
 # AWS S3 CONFIGURATION
 # =====================================
 
-BUCKET_NAME = os.environ.get(
-    "BUCKET_NAME",
-    "cloudvault-2027-venugeethan"
+BUCKET_NAME = (
+    os.environ.get("BUCKET_NAME")
+    or "cloudvault-2027-venugeethan"
 )
 
-REGION = os.environ.get(
-    "AWS_DEFAULT_REGION",
-    "ap-south-1"
+REGION = (
+    os.environ.get("AWS_DEFAULT_REGION")
+    or os.environ.get("AWS_REGION")
+    or "ap-south-1"
 )
 
 s3 = boto3.client(
     "s3",
     region_name=REGION,
     config=Config(
+        signature_version="s3v4",
         retries={
             "max_attempts": 3,
             "mode": "standard"
@@ -38,11 +40,7 @@ s3 = boto3.client(
 # LOGGING CONFIGURATION
 # =====================================
 
-logging.basicConfig(
-    filename="cloudvault.log",
-    level=logging.INFO,
-    format="%(asctime)s - %(levelname)s - %(message)s"
-)
+logger = logging.getLogger(__name__)
 
 
 # =====================================
@@ -361,6 +359,12 @@ def delete_file(file_name):
 # =====================================
 
 if __name__ == "__main__":
+
+    logging.basicConfig(
+        filename="cloudvault.log",
+        level=logging.INFO,
+        format="%(asctime)s - %(levelname)s - %(message)s"
+    )
 
     while True:
 

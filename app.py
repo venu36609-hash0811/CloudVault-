@@ -17,16 +17,25 @@ from flask import (
 from flask_wtf.csrf import CSRFProtect
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
-from botocore.exceptions import ClientError
+from botocore.exceptions import (
+    BotoCoreError,
+    ClientError,
+    NoCredentialsError,
+    PartialCredentialsError,
+)
+
+# Load .env before importing cloudvault so AWS/BUCKET env vars are available
+load_dotenv()
 
 from cloudvault import s3, BUCKET_NAME
 
 
 # ---------------- APPLICATION CONFIGURATION ----------------
 
-from dotenv import load_dotenv
-
-load_dotenv()
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s - %(levelname)s - %(message)s"
+)
 
 app = Flask(__name__)
 @app.errorhandler(500)
@@ -65,7 +74,11 @@ app.config["SESSION_REFRESH_EACH_REQUEST"] = False
 
 CSRFProtect(app)
 
-DATABASE = "cloudvault_users.db"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DATABASE = os.environ.get(
+    "DATABASE_PATH",
+    os.path.join(BASE_DIR, "cloudvault_users.db")
+)
 
 USER_QUOTA_BYTES = 1 * 1024 * 1024 * 1024
 
@@ -119,10 +132,26 @@ def calculate_sha256(stream):
 
 def get_db():
 
-    connection = sqlite3.connect(DATABASE)
+    db_dir = os.path.dirname(os.path.abspath(DATABASE))
+    if db_dir:
+        os.makedirs(db_dir, exist_ok=True)
+
+    connection = sqlite3.connect(DATABASE, timeout=10)
     connection.row_factory = sqlite3.Row
 
     return connection
+
+
+def s3_error_message(error, default_message):
+
+    if isinstance(error, (NoCredentialsError, PartialCredentialsError)):
+        return (
+            "AWS credentials are missing or incomplete on the server. "
+            "Please configure AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, "
+            "and AWS_DEFAULT_REGION in your Render environment variables."
+        )
+
+    return default_message
 
 
 def initialize_database():
@@ -378,10 +407,12 @@ def home():
                 total_size += size
                 total_files += 1
 
-    except ClientError:
+    except (ClientError, BotoCoreError) as error:
+
+        app.logger.exception("Unable to retrieve files from AWS S3: %s", error)
 
         flash(
-            "Unable to retrieve files from AWS S3.",
+            s3_error_message(error, "Unable to retrieve files from AWS S3."),
             "error"
         )
 
@@ -404,7 +435,7 @@ def home():
     return render_template(
         "dashboard.html",
         files=files,
-        username=session["username"],
+        username=session.get("username", "User"),
         total_files=total_files,
         total_size=total_size,
         total_size_mb=total_size_mb,
@@ -452,10 +483,15 @@ def upload():
 
         used_storage = get_user_storage_used(user_id)
 
-    except ClientError:
+    except (ClientError, BotoCoreError) as error:
+
+        app.logger.exception("Unable to check storage quota: %s", error)
 
         flash(
-            "Unable to check storage quota. Upload cancelled.",
+            s3_error_message(
+                error,
+                "Unable to check storage quota. Upload cancelled."
+            ),
             "error"
         )
 
@@ -516,10 +552,15 @@ def upload():
             "success"
         )
 
-    except (ClientError, OSError):
+    except (ClientError, BotoCoreError, OSError) as error:
+
+        app.logger.exception("Upload failed: %s", error)
 
         flash(
-            "Upload failed. Check your AWS connection.",
+            s3_error_message(
+                error,
+                "Upload failed. Check your AWS connection."
+            ),
             "error"
         )
 
@@ -624,10 +665,15 @@ def verify_file(filename):
                 "error"
             )
 
-    except ClientError:
+    except (ClientError, BotoCoreError) as error:
+
+        app.logger.exception("Unable to verify file: %s", error)
 
         flash(
-            "Unable to verify file. File not found or AWS error.",
+            s3_error_message(
+                error,
+                "Unable to verify file. File not found or AWS error."
+            ),
             "error"
         )
 
@@ -694,12 +740,23 @@ def share_file(filename):
             "expiry_hours": 6
         })
 
-    except ClientError:
+    except (ClientError, BotoCoreError) as error:
+
+        app.logger.exception("Unable to create sharing link: %s", error)
+
+        status_code = (
+            503
+            if isinstance(error, (NoCredentialsError, PartialCredentialsError))
+            else 404
+        )
 
         return jsonify({
             "success": False,
-            "message": "Unable to create sharing link. File not found or AWS error."
-        }), 404
+            "message": s3_error_message(
+                error,
+                "Unable to create sharing link. File not found or AWS error."
+            )
+        }), status_code
 
 
 # ---------------- DOWNLOAD ----------------
@@ -790,13 +847,18 @@ def download(filename):
 
         return download_response
 
-    except (ClientError, OSError):
+    except (ClientError, BotoCoreError, OSError) as error:
+
+        app.logger.exception("Download failed: %s", error)
 
         if temp_path and os.path.exists(temp_path):
             os.remove(temp_path)
 
         flash(
-            "Download failed or file not found.",
+            s3_error_message(
+                error,
+                "Download failed or file not found."
+            ),
             "error"
         )
 
@@ -842,10 +904,12 @@ def delete(filename):
             "success"
         )
 
-    except ClientError:
+    except (ClientError, BotoCoreError) as error:
+
+        app.logger.exception("Delete operation failed: %s", error)
 
         flash(
-            "Delete operation failed.",
+            s3_error_message(error, "Delete operation failed."),
             "error"
         )
 
