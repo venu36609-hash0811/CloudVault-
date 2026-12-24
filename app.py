@@ -5,6 +5,7 @@ import uuid
 import hashlib
 import tempfile
 
+from dotenv import load_dotenv
 from datetime import timedelta
 
 from flask import (
