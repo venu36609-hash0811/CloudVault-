@@ -4,6 +4,7 @@ import sqlite3
 import uuid
 import hashlib
 import tempfile
+import logging
 
 from dotenv import load_dotenv
 from datetime import timedelta
@@ -28,6 +29,23 @@ from dotenv import load_dotenv
 load_dotenv()
 
 app = Flask(__name__)
+@app.errorhandler(500)
+def handle_internal_error(error):
+    original = getattr(error, "original_exception", None)
+
+    if original:
+        app.logger.error(
+            "CLOUDVAULT ERROR",
+            exc_info=(
+                type(original),
+                original,
+                original.__traceback__
+            )
+        )
+    else:
+        app.logger.exception("CLOUDVAULT HTTP 500: %s", error)
+
+    return "Internal Server Error", 500
 
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY")
 
