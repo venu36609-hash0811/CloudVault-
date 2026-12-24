@@ -22,6 +22,10 @@ from cloudvault import s3, BUCKET_NAME
 
 # ---------------- APPLICATION CONFIGURATION ----------------
 
+from dotenv import load_dotenv
+
+load_dotenv()
+
 app = Flask(__name__)
 
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY")
@@ -843,13 +847,9 @@ def file_too_large(error):
 
 
 # ---------------- RUN APPLICATION ----------------
-
 if __name__ == "__main__":
-
-    print("\nCloudVault Server: http://127.0.0.1:5000")
-
     app.run(
-        host="127.0.0.1",
-        port=5000,
+        host="0.0.0.0",
+        port=int(os.environ.get("PORT", 10000)),
         debug=False
     )
